@@ -238,6 +238,11 @@
   animation: pill-pulse 1.2s ease-in-out infinite;
 }
 
+.mood-pill.is-listening .mood-pill-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.16);
+}
+
 .mood-pill-dots {
   display: inline-flex;
   gap: 2.5px;
@@ -560,6 +565,73 @@
 
 .boundary-bubble {
   box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+@media (min-width: 900px) {
+  .arjan-app {
+    display: grid;
+    grid-template-columns: minmax(20rem, 0.95fr) minmax(25rem, 1.05fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .arjan-app > header {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .arjan-stage,
+  .arjan-stage.is-open {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 1rem;
+  }
+
+  .arjan-frame {
+    width: min(100%, 42rem);
+    justify-content: center;
+  }
+
+  .arjan-canvas {
+    width: min(100cqw, max(96px, calc(100cqh - 4rem)));
+    height: min(100cqw, max(96px, calc(100cqh - 4rem)));
+  }
+
+  .arjan-dock {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  .arjan-starters {
+    flex-wrap: wrap;
+    justify-content: center;
+    overflow: visible;
+  }
+
+  .arjan-sheet,
+  .arjan-sheet.is-open {
+    position: relative;
+    inset: auto;
+    grid-column: 2;
+    grid-row: 2;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    border-top: 0;
+    border-left: 2px solid var(--mood-border);
+    box-shadow: -16px 0 40px rgb(28 37 44 / 0.08);
+    transform: none;
+    transition: border-color 450ms ease;
+  }
+
+  .arjan-app[data-chat-open="false"] .arjan-sheet {
+    display: none;
+  }
+
+  .arjan-app[data-chat-open="true"] .arjan-dock {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
