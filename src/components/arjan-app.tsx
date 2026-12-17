@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Mic, RotateCcw, Send, Square, Volume2, VolumeX, X } from "lucide-react";
+import { MapPin, Mic, RotateCcw, Send, Square, UserRound, Volume2, VolumeX, X } from "lucide-react";
+import { AccountDialog } from "@/components/account-dialog";
+import { SportCityForum, SportCityLocations } from "@/components/sportcity-forum";
+import { authEnabled } from "@/lib/auth/client";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { askArjan } from "@/lib/arjan.functions";
+import { getMyForumProfile, type ForumLocation } from "@/lib/forum.functions";
 import { hearArjan, speakArjan } from "@/lib/speak.functions";
 import {
   moodForPose,
@@ -25,6 +30,7 @@ type ChatMessage = {
 
 const STORAGE_KEY = "arjan-session-v1";
 const VOICE_KEY = "arjan-voice";
+const GUEST_CHOICE_KEY = "arjan-forum-guest-v1";
 
 const WELCOME: ChatMessage = {
   id: "welcome",
@@ -57,7 +63,10 @@ function loadSession(): {
       mood?: ArjanMood;
       statusText?: string;
     };
-    if (!Array.isArray(data.messages) || !data.messages.some((message) => message.role === "user")) {
+    if (
+      !Array.isArray(data.messages) ||
+      !data.messages.some((message) => message.role === "user")
+    ) {
       return null;
     }
     const pose = data.pose && POSE_IDS.includes(data.pose) ? data.pose : "hopecore";
@@ -103,12 +112,7 @@ function blobToBase64(blob: Blob) {
   });
 }
 
-function browserVoice(
-  text: string,
-  mood: ArjanMood,
-  onStart: () => void,
-  onDone: () => void,
-) {
+function browserVoice(text: string, mood: ArjanMood, onStart: () => void, onDone: () => void) {
   if (typeof window === "undefined" || !window.speechSynthesis) {
     onDone();
     return;
@@ -148,37 +152,107 @@ function ArjanEnergyOverlay({
 }) {
   if (speaking && mood === "uplifting") {
     return (
-      <svg
-        className="arjan-energy-svg"
-        viewBox="0 0 400 400"
-        fill="none"
-        aria-hidden="true"
-      >
+      <svg className="arjan-energy-svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
         {/* Krachtige SportCity goudgele & oranje superhelden-energiestrepen */}
-        <line x1="112" y1="62" x2="74" y2="38" stroke="#FFD100" strokeWidth="6" className="hero-ray" />
-        <line x1="98" y1="92" x2="54" y2="82" stroke="#FF6B00" strokeWidth="5" className="hero-ray hero-ray--alt" />
-        <line x1="288" y1="62" x2="326" y2="38" stroke="#FFD100" strokeWidth="6" className="hero-ray" />
-        <line x1="302" y1="92" x2="346" y2="82" stroke="#FF6B00" strokeWidth="5" className="hero-ray hero-ray--alt" />
+        <line
+          x1="112"
+          y1="62"
+          x2="74"
+          y2="38"
+          stroke="#FFD100"
+          strokeWidth="6"
+          className="hero-ray"
+        />
+        <line
+          x1="98"
+          y1="92"
+          x2="54"
+          y2="82"
+          stroke="#FF6B00"
+          strokeWidth="5"
+          className="hero-ray hero-ray--alt"
+        />
+        <line
+          x1="288"
+          y1="62"
+          x2="326"
+          y2="38"
+          stroke="#FFD100"
+          strokeWidth="6"
+          className="hero-ray"
+        />
+        <line
+          x1="302"
+          y1="92"
+          x2="346"
+          y2="82"
+          stroke="#FF6B00"
+          strokeWidth="5"
+          className="hero-ray hero-ray--alt"
+        />
 
-        <line x1="88" y1="146" x2="38" y2="138" stroke="#FFD100" strokeWidth="6.5" className="hero-ray hero-ray--fast" />
-        <line x1="84" y1="178" x2="46" y2="186" stroke="#FF6B00" strokeWidth="4.5" className="hero-ray hero-ray--alt" />
-        <line x1="92" y1="214" x2="56" y2="230" stroke="#FFD100" strokeWidth="5" className="hero-ray" />
+        <line
+          x1="88"
+          y1="146"
+          x2="38"
+          y2="138"
+          stroke="#FFD100"
+          strokeWidth="6.5"
+          className="hero-ray hero-ray--fast"
+        />
+        <line
+          x1="84"
+          y1="178"
+          x2="46"
+          y2="186"
+          stroke="#FF6B00"
+          strokeWidth="4.5"
+          className="hero-ray hero-ray--alt"
+        />
+        <line
+          x1="92"
+          y1="214"
+          x2="56"
+          y2="230"
+          stroke="#FFD100"
+          strokeWidth="5"
+          className="hero-ray"
+        />
 
-        <line x1="312" y1="146" x2="362" y2="138" stroke="#FFD100" strokeWidth="6.5" className="hero-ray hero-ray--fast" />
-        <line x1="316" y1="178" x2="354" y2="186" stroke="#FF6B00" strokeWidth="4.5" className="hero-ray hero-ray--alt" />
-        <line x1="308" y1="214" x2="344" y2="230" stroke="#FFD100" strokeWidth="5" className="hero-ray" />
+        <line
+          x1="312"
+          y1="146"
+          x2="362"
+          y2="138"
+          stroke="#FFD100"
+          strokeWidth="6.5"
+          className="hero-ray hero-ray--fast"
+        />
+        <line
+          x1="316"
+          y1="178"
+          x2="354"
+          y2="186"
+          stroke="#FF6B00"
+          strokeWidth="4.5"
+          className="hero-ray hero-ray--alt"
+        />
+        <line
+          x1="308"
+          y1="214"
+          x2="344"
+          y2="230"
+          stroke="#FFD100"
+          strokeWidth="5"
+          className="hero-ray"
+        />
       </svg>
     );
   }
 
   if (speaking && mood === "rustig") {
     return (
-      <svg
-        className="arjan-energy-svg"
-        viewBox="0 0 400 400"
-        fill="none"
-        aria-hidden="true"
-      >
+      <svg className="arjan-energy-svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
         {/* Kalme, vloeiende saliegroen & petrol geluidsgolven tijdens rustige uitleg */}
         <path
           d="M 94 128 Q 74 156 90 184 Q 104 210 88 236"
@@ -210,12 +284,7 @@ function ArjanEnergyOverlay({
 
   if (speaking && mood === "grens") {
     return (
-      <svg
-        className="arjan-energy-svg"
-        viewBox="0 0 400 400"
-        fill="none"
-        aria-hidden="true"
-      >
+      <svg className="arjan-energy-svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
         {/* Zorgzame, rustige amber veiligheidsgolven */}
         <path
           d="M 88 124 A 118 118 0 0 0 88 242"
@@ -247,12 +316,7 @@ function ArjanEnergyOverlay({
 
   if (listening) {
     return (
-      <svg
-        className="arjan-energy-svg"
-        viewBox="0 0 400 400"
-        fill="none"
-        aria-hidden="true"
-      >
+      <svg className="arjan-energy-svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
         <circle
           cx="200"
           cy="196"
@@ -273,6 +337,8 @@ export function ArjanApp() {
   const ask = useServerFn(askArjan);
   const speak = useServerFn(speakArjan);
   const hear = useServerFn(hearArjan);
+  const loadForumProfile = useServerFn(getMyForumProfile);
+  const { user, isPending: authPending } = useCurrentUserState();
   const inputId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -292,6 +358,11 @@ export function ArjanApp() {
   const [listening, setListening] = useState(false);
   const [hearing, setHearing] = useState(false);
   const [micNote, setMicNote] = useState("");
+  const [activeView, setActiveView] = useState<"chat" | "locations" | "forum">("chat");
+  const [selectedLocation, setSelectedLocation] = useState<ForumLocation>("maashaven");
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountMode, setAccountMode] = useState<"signup" | "login" | null>("signup");
+  const [profileReady, setProfileReady] = useState(false);
 
   const poseRef = useRef<PoseId>("hopecore");
   const crossfadeTimerRef = useRef<number | null>(null);
@@ -372,7 +443,8 @@ export function ArjanApp() {
         audioRef.current = null;
       }
       recogRef.current?.abort();
-      if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+      if (recorderRef.current && recorderRef.current.state !== "inactive")
+        recorderRef.current.stop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
@@ -394,6 +466,34 @@ export function ArjanApp() {
     if (!hydrated) return;
     sessionStorage.setItem(VOICE_KEY, voice ? "on" : "off");
   }, [hydrated, voice]);
+
+  useEffect(() => {
+    if (!hydrated || authPending) return;
+    if (!authEnabled || !user || user.isDevFallback) {
+      setProfileReady(false);
+      if (authEnabled && !user && sessionStorage.getItem(GUEST_CHOICE_KEY) !== "guest") {
+        setAccountMode("signup");
+        setAccountOpen(true);
+      }
+      return;
+    }
+
+    let active = true;
+    void loadForumProfile()
+      .then((profile) => {
+        if (active) setProfileReady(Boolean(profile?.consentGiven));
+      })
+      .catch(() => {
+        if (active) {
+          setProfileReady(false);
+          setAccountMode(null);
+          setAccountOpen(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [authPending, hydrated, loadForumProfile, user]);
 
   useEffect(() => {
     const node = listRef.current;
@@ -792,7 +892,9 @@ export function ArjanApp() {
         : MediaRecorder.isTypeSupported("audio/webm")
           ? "audio/webm"
           : "";
-      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      const recorder = mime
+        ? new MediaRecorder(stream, { mimeType: mime })
+        : new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunksRef.current.push(event.data);
@@ -844,6 +946,34 @@ export function ArjanApp() {
     sessionStorage.removeItem(STORAGE_KEY);
   }
 
+  function openLocations() {
+    if (listening) stopMic(true);
+    setActiveView("locations");
+  }
+
+  function requestAccount() {
+    setAccountMode(user && !user.isDevFallback ? null : "signup");
+    setAccountOpen(true);
+  }
+
+  function continueAsGuest() {
+    sessionStorage.setItem(GUEST_CHOICE_KEY, "guest");
+    setAccountOpen(false);
+  }
+
+  function handleProfileSaved() {
+    sessionStorage.removeItem(GUEST_CHOICE_KEY);
+    setProfileReady(true);
+    setAccountOpen(false);
+  }
+
+  function handleAccountDeleted() {
+    setProfileReady(false);
+    sessionStorage.setItem(GUEST_CHOICE_KEY, "guest");
+  }
+
+  const canWriteForum = Boolean(authEnabled && user && !user.isDevFallback && profileReady);
+
   const visualPhase =
     listening || hearing ? "listening" : pending ? "thinking" : isSpeaking ? "speaking" : "idle";
   const visualMood: ArjanMood =
@@ -872,7 +1002,7 @@ export function ArjanApp() {
   const pillAnimKey = `${visualPhase}-${visualMood}-${pillLabel}`;
 
   return (
-    <div className="arjan-app" data-mood={visualMood} data-chat-open={open}>
+    <div className="arjan-app" data-mood={visualMood} data-chat-open={open} data-view={activeView}>
       <div className="arjan-aura arjan-aura--uplifting" aria-hidden="true" />
       <div className="arjan-aura arjan-aura--rustig" aria-hidden="true" />
       <div className="arjan-aura arjan-aura--grens" aria-hidden="true" />
@@ -883,6 +1013,27 @@ export function ArjanApp() {
           <h1 className="truncate text-lg font-extrabold tracking-tight text-ink">Arjan</h1>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openLocations}
+            aria-label="Vraag het een ander"
+            className="sportcity-nav-button"
+          >
+            <MapPin className="size-4" />
+            <span className="hidden sm:inline">Vraag het een ander</span>
+          </button>
+          <button
+            type="button"
+            onClick={requestAccount}
+            aria-label={
+              user && !user.isDevFallback
+                ? `Account van ${user.displayName ?? "gebruiker"}`
+                : "Account"
+            }
+            className="grid size-11 place-items-center rounded-full border border-line bg-cream text-ink"
+          >
+            <UserRound className="size-5" />
+          </button>
           <button
             type="button"
             onClick={toggleVoice}
@@ -903,7 +1054,10 @@ export function ArjanApp() {
         </div>
       </header>
 
-      <main className={open ? "arjan-stage is-open" : "arjan-stage"}>
+      <main
+        className={open && activeView === "chat" ? "arjan-stage is-open" : "arjan-stage"}
+        data-location={activeView === "forum" ? selectedLocation : undefined}
+      >
         <div className="arjan-frame">
           <div className="mood-pill-slot">
             <div
@@ -965,181 +1119,229 @@ export function ArjanApp() {
         </div>
       </main>
 
-      {!open && (
-        <div className="arjan-dock">
-          <div className="max-w-md text-center">
-            <p className="text-base font-semibold text-ink">
-              Goed dat je er bent. We doen dit stap voor stap.
-            </p>
-            <p className="mt-1 text-sm text-muted">Ik ben een AI, geen mens.</p>
-          </div>
-          <div className="arjan-starters">
-            {STARTERS.map((starter) => (
-              <button
-                key={starter}
-                type="button"
-                onClick={() => void send(starter)}
-                className="shrink-0 rounded-full border border-line bg-cream px-3 py-2 text-sm font-semibold text-ink"
-              >
-                {starter}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(true);
-                changePose("luisteren");
-                setCurrentMood("rustig");
-                setCurrentStatusText("Luistert mee...");
-                requestAnimationFrame(() => inputRef.current?.focus());
-              }}
-              className="h-12 rounded-full bg-sun px-6 text-base font-extrabold text-ink"
-            >
-              Start gesprek
-            </button>
-            <button
-              type="button"
-              onClick={() => void toggleMic()}
-              aria-label="Inspreken"
-              className="grid size-12 place-items-center rounded-full bg-ink text-cream"
-            >
-              <Mic className="size-5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      <section
-        className={open ? "arjan-sheet is-open" : "arjan-sheet"}
-        aria-hidden={!open}
-        inert={hydrated && !open ? true : undefined}
-        aria-label="Gesprek met Arjan"
-      >
-        <div className="flex items-center justify-between px-4 pt-3 pb-2">
-          <p className="text-sm font-bold text-ink">Gesprek</p>
-          <button
-            type="button"
-            onClick={() => {
-              stopMic(true);
-              setOpen(false);
+      <aside className="arjan-side-pane">
+        {activeView === "locations" && (
+          <SportCityLocations
+            onSelect={(location) => {
+              setSelectedLocation(location);
+              setActiveView("forum");
             }}
-            aria-label="Gesprek inklappen"
-            className="grid size-11 place-items-center rounded-full text-ink"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-        <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 pb-2" aria-live="polite">
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className={message.role === "user" ? "flex justify-end" : "flex justify-start"}
-            >
-              <div
-                className={
-                  message.role === "user"
-                    ? "max-w-[85%] rounded-2xl bg-navy px-3 py-2 text-sm text-cream"
-                    : `max-w-[85%] rounded-2xl border border-line/70 bg-cream px-3 py-2 text-sm text-ink ${
-                        message.boundary ? "boundary-bubble" : ""
-                      }`
-                }
-              >
-                <p>{message.text}</p>
-                {message.role === "assistant" && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void speakDutch(
-                        message.text,
-                        message.mood ??
-                          moodForPose(message.pose ?? "uitleg", message.boundary).mood,
-                      )
-                    }
-                    className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-muted"
-                    aria-label="Luister opnieuw"
-                  >
-                    <Volume2 className="size-3.5" />
-                    Luister opnieuw
-                  </button>
-                )}
-              </div>
+          />
+        )}
+        {activeView === "forum" && (
+          <SportCityForum
+            key={`${selectedLocation}-${canWriteForum ? "member" : "guest"}`}
+            location={selectedLocation}
+            canWrite={canWriteForum}
+            onAuthRequired={requestAccount}
+            onBackToLocations={() => setActiveView("locations")}
+            onOpenChat={() => {
+              setActiveView("chat");
+              setOpen(true);
+              requestAnimationFrame(() => inputRef.current?.focus());
+            }}
+          />
+        )}
+        {activeView === "chat" && !open && (
+          <div className="arjan-dock">
+            <div className="max-w-md text-center">
+              <p className="text-base font-semibold text-ink">
+                Goed dat je er bent. We doen dit stap voor stap.
+              </p>
+              <p className="mt-1 text-sm text-muted">Ik ben een AI, geen mens.</p>
             </div>
-          ))}
-          {pending && <p className="text-sm font-semibold text-muted">Arjan denkt mee…</p>}
-        </div>
-        <form
-          className="flex items-end gap-2 border-t border-line px-3 py-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send(draft);
-          }}
-        >
-          <label className="sr-only" htmlFor={inputId}>
-            Bericht aan Arjan
-          </label>
-          <textarea
-            id={inputId}
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            disabled={pending}
-            placeholder={
-              listening
-                ? "Arjan luistert…"
-                : hearing
-                  ? "Arjan schrijft mee…"
-                  : "Typ of spreek je vraag…"
-            }
-            onChange={(event) => {
-              draftEditedRef.current = true;
-              setDraft(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
+            <div className="arjan-starters">
+              {STARTERS.map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  onClick={() => void send(starter)}
+                  className="shrink-0 rounded-full border border-line bg-cream px-3 py-2 text-sm font-semibold text-ink"
+                >
+                  {starter}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(true);
+                  changePose("luisteren");
+                  setCurrentMood("rustig");
+                  setCurrentStatusText("Luistert mee...");
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+                className="h-12 rounded-full bg-sun px-6 text-base font-extrabold text-ink"
+              >
+                Start gesprek
+              </button>
+              <button type="button" onClick={openLocations} className="sportcity-nav-button">
+                <MapPin className="size-4" />
+                Vraag het een ander
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleMic()}
+                aria-label="Inspreken"
+                className="grid size-12 place-items-center rounded-full bg-ink text-cream"
+              >
+                <Mic className="size-5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeView === "chat" && (
+          <section
+            className={open ? "arjan-sheet is-open" : "arjan-sheet"}
+            aria-hidden={!open}
+            inert={hydrated && !open ? true : undefined}
+            aria-label="Gesprek met Arjan"
+          >
+            <div className="flex items-center justify-between px-4 pt-3 pb-2">
+              <p className="text-sm font-bold text-ink">Gesprek</p>
+              <button
+                type="button"
+                onClick={() => {
+                  stopMic(true);
+                  setOpen(false);
+                }}
+                aria-label="Gesprek inklappen"
+                className="grid size-11 place-items-center rounded-full text-ink"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+            <div
+              ref={listRef}
+              className="flex-1 space-y-3 overflow-y-auto px-4 pb-2"
+              aria-live="polite"
+            >
+              {messages.map((message) => (
+                <div
+                  key={message.id}
+                  className={message.role === "user" ? "flex justify-end" : "flex justify-start"}
+                >
+                  <div
+                    className={
+                      message.role === "user"
+                        ? "max-w-[85%] rounded-2xl bg-navy px-3 py-2 text-sm text-cream"
+                        : `max-w-[85%] rounded-2xl border border-line/70 bg-cream px-3 py-2 text-sm text-ink ${
+                            message.boundary ? "boundary-bubble" : ""
+                          }`
+                    }
+                  >
+                    <p>{message.text}</p>
+                    {message.role === "assistant" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void speakDutch(
+                            message.text,
+                            message.mood ??
+                              moodForPose(message.pose ?? "uitleg", message.boundary).mood,
+                          )
+                        }
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-muted"
+                        aria-label="Luister opnieuw"
+                      >
+                        <Volume2 className="size-3.5" />
+                        Luister opnieuw
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {pending && <p className="text-sm font-semibold text-muted">Arjan denkt mee…</p>}
+            </div>
+            <form
+              className="flex items-end gap-2 border-t border-line px-3 py-3"
+              onSubmit={(event) => {
                 event.preventDefault();
                 void send(draft);
-              }
-            }}
-            className="max-h-24 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-cream px-3 py-2 text-base text-ink outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              if (listening) stopMic(false);
-              else void toggleMic();
-            }}
-            disabled={pending || hearing}
-            aria-pressed={listening}
-            aria-label={listening ? "Stop met luisteren" : "Inspreken"}
-            title={listening ? "Stop met luisteren" : "Inspreken"}
-            className={`grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-40 ${
-              listening
-                ? "animate-pulse bg-red-600 text-white"
-                : "border border-line bg-cream text-ink"
-            }`}
-          >
-            {listening ? <Square className="size-4" fill="currentColor" /> : <Mic className="size-5" />}
-          </button>
-          <button
-            type="submit"
-            disabled={pending || !draft.trim()}
-            aria-label="Verstuur"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-sun text-ink disabled:opacity-40"
-          >
-            <Send className="size-5" />
-          </button>
-        </form>
-        {micNote && (
-          <p className="px-4 text-xs font-semibold text-ink" aria-live="polite">
-            {micNote}
-          </p>
+              }}
+            >
+              <label className="sr-only" htmlFor={inputId}>
+                Bericht aan Arjan
+              </label>
+              <textarea
+                id={inputId}
+                ref={inputRef}
+                rows={1}
+                value={draft}
+                disabled={pending}
+                placeholder={
+                  listening
+                    ? "Arjan luistert…"
+                    : hearing
+                      ? "Arjan schrijft mee…"
+                      : "Typ of spreek je vraag…"
+                }
+                onChange={(event) => {
+                  draftEditedRef.current = true;
+                  setDraft(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void send(draft);
+                  }
+                }}
+                className="max-h-24 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-cream px-3 py-2 text-base text-ink outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (listening) stopMic(false);
+                  else void toggleMic();
+                }}
+                disabled={pending || hearing}
+                aria-pressed={listening}
+                aria-label={listening ? "Stop met luisteren" : "Inspreken"}
+                title={listening ? "Stop met luisteren" : "Inspreken"}
+                className={`grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-40 ${
+                  listening
+                    ? "animate-pulse bg-ember text-white"
+                    : "border border-line bg-cream text-ink"
+                }`}
+              >
+                {listening ? (
+                  <Square className="size-4" fill="currentColor" />
+                ) : (
+                  <Mic className="size-5" />
+                )}
+              </button>
+              <button
+                type="submit"
+                disabled={pending || !draft.trim()}
+                aria-label="Verstuur"
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-sun text-ink disabled:opacity-40"
+              >
+                <Send className="size-5" />
+              </button>
+            </form>
+            {micNote && (
+              <p className="px-4 text-xs font-semibold text-ink" aria-live="polite">
+                {micNote}
+              </p>
+            )}
+            <p className="px-4 pb-3 text-xs text-muted">
+              Het gesprek blijft in deze tab. Bij pijn: huisarts of fysio. Geen dieetadvies.
+            </p>
+          </section>
         )}
-        <p className="px-4 pb-3 text-xs text-muted">
-          Het gesprek blijft in deze tab. Bij pijn: huisarts of fysio. Geen dieetadvies.
-        </p>
-      </section>
+      </aside>
+
+      <AccountDialog
+        open={accountOpen}
+        user={authEnabled && user && !user.isDevFallback ? user : null}
+        initialMode={accountMode}
+        onClose={() => setAccountOpen(false)}
+        onGuest={continueAsGuest}
+        onProfileSaved={handleProfileSaved}
+        onDeleted={handleAccountDeleted}
+      />
     </div>
   );
 }

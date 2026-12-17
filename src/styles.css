@@ -42,6 +42,7 @@
   position: relative;
   height: 100dvh;
   overflow: hidden;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   background: var(--color-paper);
@@ -99,13 +100,15 @@
 .arjan-app > header,
 .arjan-app > main,
 .arjan-app > form,
-.arjan-app > .arjan-dock {
+.arjan-app > .arjan-dock,
+.arjan-app > .arjan-side-pane {
   position: relative;
   z-index: 1;
 }
 
 .arjan-stage {
-  flex: 1;
+  position: relative;
+  flex: 0 0 min(40dvh, 22rem);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -113,14 +116,59 @@
   justify-content: flex-end;
   padding: 0 1rem 0.25rem;
   overflow: hidden;
-  transition: padding-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    padding-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 400ms ease;
 }
 
 .arjan-stage.is-open {
-  padding-bottom: min(46vh, 26rem);
+  padding-bottom: 0.25rem;
+}
+
+.arjan-stage::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  content: "";
+  pointer-events: none;
+  opacity: 0;
+  background-position: center;
+  background-size: cover;
+  filter: saturate(0.84);
+  transition: opacity 450ms ease;
+}
+
+.arjan-stage[data-location]::before {
+  opacity: 1;
+}
+
+.arjan-stage[data-location="maashaven"]::before {
+  background-image:
+    linear-gradient(135deg, rgb(28 37 44 / 0.48), rgb(28 37 44 / 0.22)),
+    url("/backgrounds/maashaven.jpg");
+}
+
+.arjan-stage[data-location="barendrecht"]::before {
+  background-image:
+    linear-gradient(135deg, rgb(28 37 44 / 0.48), rgb(28 37 44 / 0.22)),
+    url("/backgrounds/barendrecht.jpg");
+}
+
+.arjan-stage[data-location="amsterdam"]::before {
+  background-image:
+    linear-gradient(135deg, rgb(28 37 44 / 0.48), rgb(28 37 44 / 0.22)),
+    url("/backgrounds/amsterdam.jpg");
+}
+
+.arjan-stage[data-location="denhaag"]::before {
+  background-image:
+    linear-gradient(135deg, rgb(28 37 44 / 0.48), rgb(28 37 44 / 0.22)),
+    url("/backgrounds/denhaag.jpg");
 }
 
 .arjan-frame {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   min-height: 0;
   width: min(100%, 34rem);
@@ -239,8 +287,8 @@
 }
 
 .mood-pill.is-listening .mood-pill-dot {
-  background: #dc2626;
-  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.16);
+  background: #ff6b00;
+  box-shadow: 0 0 0 3px rgb(255 107 0 / 0.18);
 }
 
 .mood-pill-dots {
@@ -391,8 +439,18 @@
   -webkit-user-drag: none;
   pointer-events: none;
   /* Softly feather the warm cream JPG border so it melts seamlessly into the mood aura */
-  -webkit-mask-image: radial-gradient(ellipse 46% 48% at 50% 51%, #000 54%, rgb(0 0 0 / 0.85) 70%, transparent 98%);
-  mask-image: radial-gradient(ellipse 46% 48% at 50% 51%, #000 54%, rgb(0 0 0 / 0.85) 70%, transparent 98%);
+  -webkit-mask-image: radial-gradient(
+    ellipse 46% 48% at 50% 51%,
+    #000 54%,
+    rgb(0 0 0 / 0.85) 70%,
+    transparent 98%
+  );
+  mask-image: radial-gradient(
+    ellipse 46% 48% at 50% 51%,
+    #000 54%,
+    rgb(0 0 0 / 0.85) 70%,
+    transparent 98%
+  );
 }
 
 .arjan-photo-prev {
@@ -541,36 +599,722 @@
 }
 
 .arjan-sheet {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 20;
-  display: flex;
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
   flex-direction: column;
-  height: min(46vh, 26rem);
   border-top: 2px solid var(--mood-border);
   background: rgb(255 253 248 / 0.94);
   backdrop-filter: blur(16px);
   box-shadow: 0 -16px 40px rgb(28 37 44 / 0.08);
-  transform: translateY(110%);
-  transition:
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 450ms ease;
+  transition: border-color 450ms ease;
 }
 
 .arjan-sheet.is-open {
-  transform: translateY(0);
+  display: flex;
+}
+
+.arjan-side-pane {
+  z-index: 2;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-paper);
 }
 
 .boundary-bubble {
   box-shadow: inset 3px 0 0 #f59e0b;
 }
 
+.sportcity-nav-button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid var(--color-ink);
+  border-radius: 9999px;
+  background: var(--color-sun);
+  padding: 0 0.85rem;
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sportcity-nav-button:hover,
+.sportcity-button:hover {
+  background: #f5c900;
+}
+
+.community-panel {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  scrollbar-color: #c9bda9 transparent;
+}
+
+.community-heading {
+  margin: 0 auto 1.25rem;
+  width: min(100%, 54rem);
+}
+
+.community-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #53616a;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.community-heading h2,
+.forum-heading h2 {
+  margin: 0.35rem 0 0.2rem;
+  color: var(--color-ink);
+  font-size: clamp(1.55rem, 3vw, 2.1rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+
+.community-heading p {
+  margin: 0.5rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.location-grid {
+  display: grid;
+  width: min(100%, 54rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  align-self: center;
+}
+
+.location-card {
+  position: relative;
+  min-height: clamp(9.5rem, 24vh, 15rem);
+  overflow: hidden;
+  border: 1px solid rgb(28 37 44 / 0.16);
+  border-radius: 1.25rem;
+  background: var(--color-ink);
+  text-align: left;
+  box-shadow: 0 8px 24px rgb(28 37 44 / 0.1);
+  isolation: isolate;
+}
+
+.location-card-image,
+.location-card-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.location-card-image {
+  z-index: -2;
+  object-fit: cover;
+  transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.location-card-shade {
+  z-index: -1;
+  background: linear-gradient(180deg, rgb(28 37 44 / 0.05), rgb(28 37 44 / 0.86));
+}
+
+.location-card:hover .location-card-image {
+  transform: scale(1.045);
+}
+
+.location-card-copy {
+  display: flex;
+  min-height: inherit;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  padding: clamp(0.8rem, 2vw, 1.2rem);
+  color: white;
+}
+
+.location-card-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #ffe580;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.location-card-name {
+  max-width: 24rem;
+  font-size: clamp(0.98rem, 1.6vw, 1.28rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.location-card-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: white;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.community-footnote {
+  width: min(100%, 54rem);
+  align-self: center;
+  margin: 1rem auto 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.forum-panel {
+  gap: 0;
+  padding-top: 1rem;
+}
+
+.forum-toolbar,
+.forum-heading,
+.arjan-forum-note,
+.forum-actions,
+.forum-feed,
+.forum-privacy-note {
+  width: min(100%, 54rem);
+  align-self: center;
+}
+
+.forum-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.forum-back,
+.forum-chat-link,
+.forum-action-button,
+.forum-signup-prompt,
+.forum-secondary-button {
+  display: inline-flex;
+  min-height: 2.6rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid var(--color-line);
+  border-radius: 9999px;
+  background: var(--color-cream);
+  padding: 0.4rem 0.8rem;
+  color: var(--color-ink);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.forum-chat-link {
+  border-color: transparent;
+  background: transparent;
+  color: #485762;
+}
+
+.forum-heading {
+  margin-bottom: 0.85rem;
+}
+
+.forum-heading h2 {
+  font-size: clamp(1.35rem, 2.5vw, 1.9rem);
+}
+
+.arjan-forum-note {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid rgb(255 209 0 / 0.7);
+  border-radius: 1rem;
+  background: linear-gradient(110deg, #fff8d9, #fffdf8);
+  padding: 0.8rem 1rem;
+  color: var(--color-ink);
+}
+
+.arjan-forum-avatar,
+.forum-author-avatar {
+  display: grid;
+  width: 2.35rem;
+  height: 2.35rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-sun);
+  color: var(--color-ink);
+  font-weight: 900;
+}
+
+.arjan-forum-note p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.forum-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1rem auto 0.7rem;
+}
+
+.forum-actions p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.sportcity-button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid #e4bd00;
+  border-radius: 9999px;
+  background: var(--color-sun);
+  padding: 0.55rem 1rem;
+  color: var(--color-ink);
+  font-size: 0.82rem;
+  font-weight: 850;
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.sportcity-button:active {
+  transform: scale(0.98);
+}
+
+.sportcity-button:disabled,
+.forum-action-button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.forum-compose {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0 auto 0.85rem;
+  width: min(100%, 54rem);
+  border: 1px solid var(--color-line);
+  border-radius: 1.1rem;
+  background: var(--color-cream);
+  padding: 1rem;
+  box-shadow: 0 8px 24px rgb(28 37 44 / 0.06);
+}
+
+.forum-compose label,
+.account-form label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--color-ink);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.forum-compose input,
+.forum-compose textarea,
+.forum-comment-form input,
+.account-form input:not([type="checkbox"]),
+.account-form select {
+  width: 100%;
+  border: 1px solid #cfc2ae;
+  border-radius: 0.75rem;
+  background: white;
+  padding: 0.7rem 0.8rem;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.forum-compose textarea {
+  resize: vertical;
+}
+
+.forum-compose input:focus,
+.forum-compose textarea:focus,
+.forum-comment-form input:focus,
+.account-form input:focus,
+.account-form select:focus {
+  outline: 3px solid rgb(255 209 0 / 0.55);
+  outline-offset: 1px;
+}
+
+.forum-compose-actions,
+.account-profile-actions,
+.account-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.forum-feed {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.forum-post {
+  border: 1px solid var(--color-line);
+  border-radius: 1.05rem;
+  background: var(--color-cream);
+  padding: clamp(0.85rem, 2vw, 1.2rem);
+  box-shadow: 0 6px 20px rgb(28 37 44 / 0.045);
+}
+
+.forum-post-meta,
+.forum-comment-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--color-muted);
+  font-size: 0.7rem;
+}
+
+.forum-author-avatar {
+  width: 1.9rem;
+  height: 1.9rem;
+  background: #f2e7c7;
+  font-size: 0.75rem;
+}
+
+.forum-author-name {
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.forum-post-title {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 850;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.forum-post-title:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-ember);
+  text-underline-offset: 3px;
+}
+
+.forum-post-caption {
+  margin: 0;
+  color: #3f4b52;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.forum-post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.forum-action-button {
+  min-height: 2.3rem;
+  border-color: transparent;
+  background: #f5efe4;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.74rem;
+}
+
+.forum-action-button.is-liked {
+  background: #fff1bd;
+  color: #735600;
+}
+
+.forum-comments {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.85rem;
+}
+
+.forum-comments h3 {
+  margin: 0;
+  font-size: 0.83rem;
+  font-weight: 850;
+}
+
+.forum-comment {
+  border-left: 2px solid var(--color-sun);
+  padding: 0.2rem 0.6rem;
+}
+
+.forum-comment-heading {
+  justify-content: space-between;
+}
+
+.forum-comment-heading strong {
+  color: var(--color-ink);
+}
+
+.forum-comment p {
+  margin: 0.25rem 0 0;
+  color: #3f4b52;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.forum-comment-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.forum-send-button {
+  display: grid;
+  width: 2.7rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-sun);
+  color: var(--color-ink);
+}
+
+.forum-send-button:disabled {
+  opacity: 0.5;
+}
+
+.forum-signup-prompt {
+  justify-self: start;
+  border-color: #e4bd00;
+  background: #fff8d9;
+}
+
+.forum-empty {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+
+.forum-error,
+.account-error {
+  margin: 0.4rem auto;
+  width: min(100%, 54rem);
+  border: 1px solid #d6a64b;
+  border-radius: 0.75rem;
+  background: #fff8df;
+  padding: 0.65rem 0.8rem;
+  color: var(--color-ink);
+  font-size: 0.8rem;
+}
+
+.forum-privacy-note {
+  padding-top: 0.35rem;
+}
+
+.account-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  background: rgb(28 37 44 / 0.58);
+  padding: 1rem;
+  backdrop-filter: blur(8px);
+}
+
+.account-dialog {
+  position: relative;
+  width: min(100%, 31rem);
+  max-height: min(92dvh, 54rem);
+  overflow-y: auto;
+  border: 1px solid rgb(255 209 0 / 0.6);
+  border-radius: 1.6rem;
+  background: var(--color-paper);
+  padding: clamp(1.25rem, 5vw, 2rem);
+  box-shadow: 0 28px 80px rgb(0 0 0 / 0.28);
+}
+
+.account-close {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.95rem;
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--color-ink);
+  font-size: 1.6rem;
+}
+
+.account-eyebrow {
+  margin: 0 2.5rem 0.45rem 0;
+  color: #58656d;
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+}
+
+.account-dialog h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: clamp(1.55rem, 5vw, 2rem);
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}
+
+.account-intro {
+  margin: 0.5rem 0 1.1rem;
+  color: var(--color-muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.account-form {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.account-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  border: 1px solid #e1d3b8;
+  border-radius: 0.9rem;
+  background: #fffaf0;
+  padding: 0.8rem;
+  color: var(--color-ink);
+  font-size: 0.77rem;
+  line-height: 1.45;
+}
+
+.account-consent input {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
+  accent-color: var(--color-ember);
+}
+
+.account-submit {
+  width: 100%;
+  margin-top: 0.1rem;
+}
+
+.account-switch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.45rem;
+  margin: 1rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.account-switch button {
+  color: var(--color-ink);
+  font-weight: 850;
+  text-decoration: underline;
+  text-decoration-color: var(--color-ember);
+  text-underline-offset: 3px;
+}
+
+.account-guest-button {
+  display: block;
+  width: 100%;
+  margin-top: 0.9rem;
+  border: 1px solid #cfc2ae;
+  border-radius: 9999px;
+  background: var(--color-cream);
+  padding: 0.7rem 1rem;
+  color: var(--color-ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.account-disabled-note,
+.account-consent-summary,
+.account-delete-confirm {
+  border: 1px solid #e1d3b8;
+  border-radius: 0.9rem;
+  background: #fffaf0;
+  padding: 0.8rem;
+  color: var(--color-ink);
+  font-size: 0.8rem;
+}
+
+.account-profile {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.account-profile-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  border-bottom: 1px solid var(--color-line);
+  padding: 0.5rem 0;
+  font-size: 0.78rem;
+}
+
+.account-profile-row span,
+.account-optional,
+.account-loading {
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+.account-profile-row strong {
+  color: var(--color-ink);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.account-consent-summary {
+  margin: 0.2rem 0;
+}
+
+.account-delete-button {
+  min-height: 2.5rem;
+  border: 1px solid #b79661;
+  border-radius: 9999px;
+  background: #fff8e9;
+  padding: 0.55rem 0.85rem;
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.account-delete-confirm p {
+  margin: 0 0 0.7rem;
+}
+
+.account-loading {
+  text-align: center;
+}
+
 @media (min-width: 900px) {
   .arjan-app {
     display: grid;
-    grid-template-columns: minmax(20rem, 0.95fr) minmax(25rem, 1.05fr);
+    grid-template-columns: minmax(20rem, 0.9fr) minmax(28rem, 1.1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
@@ -584,6 +1328,7 @@
     grid-column: 1;
     grid-row: 2;
     padding: 1rem;
+    min-height: 0;
   }
 
   .arjan-frame {
@@ -596,9 +1341,13 @@
     height: min(100cqw, max(96px, calc(100cqh - 4rem)));
   }
 
-  .arjan-dock {
+  .arjan-side-pane {
     grid-column: 2;
     grid-row: 2;
+  }
+
+  .arjan-dock {
+    flex: 1 1 auto;
     justify-content: center;
     padding: 2rem;
   }
@@ -609,28 +1358,67 @@
     overflow: visible;
   }
 
-  .arjan-sheet,
-  .arjan-sheet.is-open {
-    position: relative;
-    inset: auto;
-    grid-column: 2;
-    grid-row: 2;
-    width: auto;
-    height: auto;
-    min-height: 0;
+  .arjan-sheet {
+    flex: 1 1 auto;
     border-top: 0;
+    box-shadow: none;
+  }
+
+  .arjan-sheet.is-open {
     border-left: 2px solid var(--mood-border);
-    box-shadow: -16px 0 40px rgb(28 37 44 / 0.08);
-    transform: none;
-    transition: border-color 450ms ease;
   }
 
-  .arjan-app[data-chat-open="false"] .arjan-sheet {
-    display: none;
+  .location-card {
+    min-height: clamp(11rem, 27vh, 17rem);
+  }
+}
+
+@media (max-width: 520px) {
+  .arjan-stage {
+    flex-basis: min(38dvh, 20rem);
   }
 
-  .arjan-app[data-chat-open="true"] .arjan-dock {
-    display: none;
+  .arjan-dock {
+    gap: 0.6rem;
+    padding: 0.75rem 1rem 1rem;
+  }
+
+  .arjan-starters {
+    max-width: 100%;
+  }
+
+  .location-grid {
+    gap: 0.65rem;
+  }
+
+  .location-card {
+    min-height: 9.5rem;
+    border-radius: 1rem;
+  }
+
+  .location-card-copy {
+    padding: 0.75rem;
+  }
+
+  .forum-toolbar {
+    align-items: flex-start;
+  }
+
+  .forum-back,
+  .forum-chat-link {
+    min-height: 2.4rem;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.7rem;
+  }
+
+  .account-profile-actions,
+  .account-delete-actions {
+    flex-direction: column;
+  }
+
+  .account-profile-actions > button,
+  .account-delete-actions > button {
+    width: 100%;
   }
 }
 
@@ -643,11 +1431,13 @@
   .arjan-character.is-breathing,
   .arjan-character.is-speaking,
   .arjan-photo-enter,
+  .location-card-image,
   .hero-ray,
   .calm-wave,
   .grens-arc,
   .listen-ring,
-  .arjan-sheet {
+  .arjan-sheet,
+  .arjan-stage::before {
     animation: none;
     transition: none;
   }
