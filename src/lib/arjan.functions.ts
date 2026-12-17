@@ -35,7 +35,7 @@ export type ArjanReply = {
   source: "grok" | "gemini";
 };
 
-export type ArjanError = { ok: false; error: string; code?: "needs-key" };
+export type ArjanError = { ok: false; error: string };
 
 let grokUnavailable = false;
 
@@ -120,7 +120,9 @@ async function askGrok(messages: Turn[]): Promise<ArjanReply | ArjanError | null
   return { ok: true, ...parsed, source: "grok" };
 }
 
-async function askGemini(messages: Turn[], geminiKey: string): Promise<ArjanReply | ArjanError> {
+async function askGemini(messages: Turn[]): Promise<ArjanReply | ArjanError> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!geminiKey) return { ok: false, error: "Mijn digitale coach is tijdelijk niet beschikbaar. Probeer het later opnieuw." };
   const contents = messages.map((turn) => ({
     role: turn.role === "assistant" ? "model" : "user",
     parts: [{ text: turn.content }],
@@ -146,10 +148,7 @@ async function askGemini(messages: Turn[], geminiKey: string): Promise<ArjanRepl
     return { ok: false, error: "Geen verbinding met Gemini. Probeer het zo opnieuw." };
   }
   if (response.status === 400 || response.status === 401 || response.status === 403) {
-    return {
-      ok: false,
-      error: "Die Gemini-sleutel werd niet geaccepteerd. Check hem en probeer opnieuw.",
-    };
+    return { ok: false, error: "Arjan kan nu geen antwoord maken. Probeer het zo nog een keer." };
   }
   if (!response.ok) {
     return { ok: false, error: "Gemini gaf nu geen antwoord. Probeer het zo nog een keer." };
@@ -168,11 +167,11 @@ async function askGemini(messages: Turn[], geminiKey: string): Promise<ArjanRepl
 }
 
 export const askArjan = createServerFn({ method: "POST" })
-  .validator((input: unknown): { messages: Turn[]; geminiKey?: string; skipGrok?: boolean } => {
+  .validator((input: unknown): { messages: Turn[] } => {
     if (!input || typeof input !== "object" || !("messages" in input)) {
       throw new Error("Ongeldig verzoek.");
     }
-    const bag = input as { messages?: unknown; geminiKey?: unknown; skipGrok?: unknown };
+    const bag = input as { messages?: unknown };
     if (!Array.isArray(bag.messages) || bag.messages.length === 0 || bag.messages.length > 16) {
       throw new Error("Ongeldig verzoek.");
     }
@@ -189,23 +188,10 @@ export const askArjan = createServerFn({ method: "POST" })
       turns.push({ role, content: trimmed });
     }
     if (turns[turns.length - 1]?.role !== "user") throw new Error("Ongeldig verzoek.");
-    let geminiKey: string | undefined;
-    if (typeof bag.geminiKey === "string" && bag.geminiKey.trim()) {
-      const key = bag.geminiKey.trim();
-      if (key.length < 20 || key.length > 200) throw new Error("Die sleutel ziet er niet compleet uit.");
-      geminiKey = key;
-    }
-    return { messages: turns.slice(-10), geminiKey, skipGrok: bag.skipGrok === true };
+    return { messages: turns.slice(-10) };
   })
   .handler(async ({ data }): Promise<ArjanReply | ArjanError> => {
-    if (!data.skipGrok) {
-      const grok = await askGrok(data.messages);
-      if (grok) return grok;
-    }
-    if (data.geminiKey) return askGemini(data.messages, data.geminiKey);
-    return {
-      ok: false,
-      code: "needs-key",
-      error: "De vrije AI is nu niet beschikbaar. De basiscoach neemt het over tot je een Gemini-sleutel invult.",
-    };
+    const grok = await askGrok(data.messages);
+    if (grok) return grok;
+    return askGemini(data.messages);
   });

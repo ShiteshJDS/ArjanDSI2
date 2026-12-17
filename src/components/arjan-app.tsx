@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { KeyRound, Mic, RotateCcw, Send, Volume2, VolumeX, X } from "lucide-react";
+import { Mic, RotateCcw, Send, Square, Volume2, VolumeX, X } from "lucide-react";
 import { askArjan } from "@/lib/arjan.functions";
-import { localCoach } from "@/lib/local-coach";
 import { hearArjan, speakArjan } from "@/lib/speak.functions";
 import {
   moodForPose,
@@ -26,8 +25,6 @@ type ChatMessage = {
 
 const STORAGE_KEY = "arjan-session-v1";
 const VOICE_KEY = "arjan-voice";
-const GEMINI_KEY = "arjan-gemini-key";
-const SKIP_GROK_KEY = "arjan-skip-grok";
 
 const WELCOME: ChatMessage = {
   id: "welcome",
@@ -106,7 +103,12 @@ function blobToBase64(blob: Blob) {
   });
 }
 
-function browserVoice(text: string, onStart: () => void, onDone: () => void) {
+function browserVoice(
+  text: string,
+  mood: ArjanMood,
+  onStart: () => void,
+  onDone: () => void,
+) {
   if (typeof window === "undefined" || !window.speechSynthesis) {
     onDone();
     return;
@@ -115,7 +117,13 @@ function browserVoice(text: string, onStart: () => void, onDone: () => void) {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = "nl-NL";
-    utter.rate = 0.96;
+    const settings: Record<ArjanMood, { rate: number; pitch: number }> = {
+      uplifting: { rate: 1.04, pitch: 1.12 },
+      rustig: { rate: 0.92, pitch: 0.98 },
+      grens: { rate: 0.94, pitch: 1 },
+    };
+    utter.rate = settings[mood].rate;
+    utter.pitch = settings[mood].pitch;
     const dutch = window.speechSynthesis
       .getVoices()
       .find((voice) => voice.lang.toLowerCase().startsWith("nl"));
@@ -281,10 +289,6 @@ export function ArjanApp() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voice, setVoice] = useState(true);
   const [hydrated, setHydrated] = useState(false);
-  const [geminiKey, setGeminiKey] = useState("");
-  const [keyDraft, setKeyDraft] = useState("");
-  const [showKey, setShowKey] = useState(false);
-  const [skipGrok, setSkipGrok] = useState(false);
   const [listening, setListening] = useState(false);
   const [hearing, setHearing] = useState(false);
   const [micNote, setMicNote] = useState("");
@@ -297,13 +301,17 @@ export function ArjanApp() {
   const clipCache = useRef<Map<string, string>>(new Map());
   const heardRef = useRef("");
   const discardRef = useRef(false);
+  const manualStopRef = useRef(false);
+  const recognitionFailedRef = useRef(false);
+  const draftEditedRef = useRef(false);
+  const hearTokenRef = useRef(0);
   const silenceRef = useRef<number | null>(null);
   const recogRef = useRef<BrowserRecognition | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const sendRef = useRef<(text: string) => void>(() => {});
-  const speakRef = useRef<(text: string) => Promise<void>>(async () => {});
+  const speakRef = useRef<(text: string, mood: ArjanMood) => Promise<void>>(async () => {});
 
   function changePose(nextPose: PoseId) {
     if (nextPose === poseRef.current) return;
@@ -349,9 +357,6 @@ export function ArjanApp() {
     }
     const storedVoice = sessionStorage.getItem(VOICE_KEY);
     if (storedVoice === "off") setVoice(false);
-    const storedKey = sessionStorage.getItem(GEMINI_KEY) ?? "";
-    if (storedKey) setGeminiKey(storedKey);
-    if (sessionStorage.getItem(SKIP_GROK_KEY) === "1") setSkipGrok(true);
     setHydrated(true);
   }, []);
 
@@ -412,7 +417,7 @@ export function ArjanApp() {
     setIsSpeaking(false);
   }
 
-  async function speakDutch(text: string) {
+  async function speakDutch(text: string, mood: ArjanMood = "rustig") {
     stopSpeaking();
     const token = speakTokenRef.current;
     const cached = clipCache.current.get(text);
@@ -429,7 +434,7 @@ export function ArjanApp() {
         const result = await speak({ data: { text } });
         if (speakTokenRef.current !== token) return;
         if (!result.ok) {
-          browserVoice(text, handleStart, handleDone);
+          browserVoice(text, mood, handleStart, handleDone);
           return;
         }
         const binary = atob(result.audioBase64);
@@ -448,7 +453,7 @@ export function ArjanApp() {
       await audio.play();
     } catch {
       if (speakTokenRef.current === token) {
-        browserVoice(text, handleStart, handleDone);
+        browserVoice(text, mood, handleStart, handleDone);
       }
     }
   }
@@ -463,7 +468,8 @@ export function ArjanApp() {
       skipSpeak.current = false;
       return;
     }
-    void speakRef.current(last.text);
+    const mood = last.mood ?? moodForPose(last.pose ?? "uitleg", last.boundary).mood;
+    void speakRef.current(last.text, mood);
   }, [messages, voice, hydrated]);
 
   function toggleVoice() {
@@ -476,6 +482,11 @@ export function ArjanApp() {
   async function send(text: string) {
     const content = text.trim();
     if (!content || pending) return;
+    if (listening) stopMic(true);
+    if (hearing) {
+      hearTokenRef.current += 1;
+      setHearing(false);
+    }
     stopSpeaking();
     setOpen(true);
     setDraft("");
@@ -508,41 +519,10 @@ export function ArjanApp() {
       const result = await ask({
         data: {
           messages: turns,
-          geminiKey: geminiKey || undefined,
-          skipGrok,
         },
       });
-      if (!result.ok && result.code === "needs-key") {
-        await waitMinimumThinking();
-        setSkipGrok(true);
-        sessionStorage.setItem(SKIP_GROK_KEY, "1");
-        setShowKey(true);
-        const local = localCoach(content, turns);
-        const nextPose = hint?.pose ?? local.pose;
-        const boundary = hint?.boundary || local.boundary;
-        const fallback = moodForPose(nextPose, boundary);
-        const nextMood = local.mood ?? fallback.mood;
-        const nextStatusText = local.statusText ?? fallback.statusText;
-        setMessages((current) => [
-          ...current,
-          {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            text: local.reply,
-            pose: nextPose,
-            boundary,
-            mood: nextMood,
-            statusText: nextStatusText,
-          },
-        ]);
-        changePose(nextPose);
-        setCurrentMood(nextMood);
-        setCurrentStatusText(nextStatusText);
-        return;
-      }
       if (!result.ok) {
         await waitMinimumThinking();
-        setShowKey(true);
         setMessages((current) => [
           ...current,
           {
@@ -617,13 +597,26 @@ export function ArjanApp() {
     setListening(false);
     const discard = discardRef.current;
     discardRef.current = false;
+    const manualStop = manualStopRef.current;
+    manualStopRef.current = false;
+    const failed = recognitionFailedRef.current;
+    recognitionFailedRef.current = false;
     const text = heardRef.current.replace(/\s+/g, " ").trim();
     heardRef.current = "";
-    setDraft("");
-    if (!discard && text) {
+    if (discard || failed) {
+      if (!draftEditedRef.current) setDraft("");
+      restoreLastAssistantMood(messages);
+    } else if (manualStop || draftEditedRef.current) {
+      if (!draftEditedRef.current) setDraft(text);
+      setMicNote("Luisteren gestopt. Pas je bericht aan en verstuur het wanneer je klaar bent.");
+      restoreLastAssistantMood(messages);
+    } else if (text) {
+      setDraft("");
+      draftEditedRef.current = Boolean(draft.trim());
       setMicNote("");
       sendRef.current(text);
-    } else if (discard) {
+    } else {
+      setMicNote((note) => note || "Ik hoorde niks. Probeer het nog eens.");
       restoreLastAssistantMood(messages);
     }
   }
@@ -633,11 +626,13 @@ export function ArjanApp() {
     clearSilence();
     const recognition = recogRef.current;
     if (recognition) {
+      manualStopRef.current = !discard;
       try {
         recognition.stop();
       } catch {
         finishHeard();
       }
+      setListening(false);
       return;
     }
     const recorder = recorderRef.current;
@@ -662,19 +657,28 @@ export function ArjanApp() {
     setOpen(true);
     changePose("luisteren");
     setCurrentMood("rustig");
-    setCurrentStatusText("Luistert mee...");
-    const recognition = new Ctor();
+    setCurrentStatusText("Arjan luistert...");
+    let recognition: BrowserRecognition;
+    try {
+      recognition = new Ctor();
+    } catch {
+      return false;
+    }
     recognition.lang = "nl-NL";
     recognition.interimResults = true;
     recognition.continuous = true;
     heardRef.current = "";
+    manualStopRef.current = false;
+    recognitionFailedRef.current = false;
+    draftEditedRef.current = false;
     recognition.onresult = (event) => {
       let text = "";
       for (let index = 0; index < event.results.length; index += 1) {
-        text += event.results[index]?.[0]?.transcript ?? "";
+        const transcript = event.results[index]?.[0]?.transcript?.trim();
+        if (transcript) text += `${transcript} `;
       }
-      heardRef.current = text;
-      setDraft(text);
+      heardRef.current = text.trim();
+      if (!draftEditedRef.current) setDraft(heardRef.current);
       clearSilence();
       silenceRef.current = window.setTimeout(() => {
         try {
@@ -685,10 +689,22 @@ export function ArjanApp() {
       }, 1400);
     };
     recognition.onerror = (event) => {
+      recognitionFailedRef.current = true;
+      heardRef.current = "";
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        setMicNote("Microfoon is geblokkeerd. Sta de microfoon toe in je browser.");
+        setMicNote(
+          "Geen toegang tot je microfoon. Geef toestemming in je browserinstellingen en probeer het opnieuw.",
+        );
       } else if (event.error === "no-speech") {
         setMicNote("Ik hoorde niks. Probeer het nog eens.");
+      } else if (event.error === "audio-capture") {
+        setMicNote("Ik kan geen microfoon vinden. Controleer of hij is aangesloten.");
+      } else if (event.error === "network") {
+        setMicNote(
+          "Spraakherkenning heeft geen verbinding. Controleer je internet en probeer het opnieuw.",
+        );
+      } else {
+        setMicNote("Spraakherkenning lukte niet. Probeer het opnieuw of typ je bericht.");
       }
     };
     recognition.onend = () => finishHeard();
@@ -696,7 +712,7 @@ export function ArjanApp() {
     try {
       recognition.start();
       setListening(true);
-      setMicNote("Ik luister. Na een korte stilte stuur ik je zin.");
+      setMicNote("Opname actief. Na een korte stilte verwerk ik je zin.");
       return true;
     } catch {
       recogRef.current = null;
@@ -715,14 +731,16 @@ export function ArjanApp() {
     setListening(false);
     if (discard || blob.size < 800) {
       if (!discard) setMicNote("Ik hoorde niks. Probeer het nog eens.");
-      restoreLastAssistantMood(messages);
+      if (!discard) restoreLastAssistantMood(messages);
       return;
     }
+    const token = ++hearTokenRef.current;
     setHearing(true);
     setMicNote("Ik schrijf mee…");
     try {
       const audioBase64 = await blobToBase64(blob);
       const result = await hear({ data: { audioBase64, mime } });
+      if (token !== hearTokenRef.current) return;
       setMicNote("");
       if (!result.ok) {
         setMicNote(result.error);
@@ -732,16 +750,29 @@ export function ArjanApp() {
       setDraft("");
       sendRef.current(result.text);
     } catch {
+      if (token !== hearTokenRef.current) return;
       setMicNote("Ik kon je niet verstaan. Typ het anders even.");
       restoreLastAssistantMood(messages);
     } finally {
-      setHearing(false);
+      if (token === hearTokenRef.current) setHearing(false);
     }
   }
 
   async function startRecorder() {
     if (!navigator.mediaDevices?.getUserMedia) {
-      setMicNote("Inspreken werkt niet in deze browser.");
+      setOpen(true);
+      setMicNote(
+        "Deze browser kan geen microfoon gebruiken. Typ je bericht of probeer een andere browser.",
+      );
+      restoreLastAssistantMood(messages);
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      setOpen(true);
+      setMicNote(
+        "Spraakherkenning is niet beschikbaar in deze browser. Typ je bericht of probeer Chrome of Edge.",
+      );
+      restoreLastAssistantMood(messages);
       return;
     }
     stopSpeaking();
@@ -749,7 +780,7 @@ export function ArjanApp() {
     setOpen(true);
     changePose("luisteren");
     setCurrentMood("rustig");
-    setCurrentStatusText("Luistert mee...");
+    setCurrentStatusText("Arjan luistert...");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
@@ -772,9 +803,22 @@ export function ArjanApp() {
       recorder.start();
       recorderRef.current = recorder;
       setListening(true);
-      setMicNote("Ik luister. Tik nog eens als je klaar bent.");
-    } catch {
-      setMicNote("Microfoon is geblokkeerd. Sta de microfoon toe in je browser.");
+      setMicNote("Opname actief. Tik op de microfoon als je klaar bent.");
+    } catch (error) {
+      const errorName = error instanceof DOMException ? error.name : "";
+      if (errorName === "NotAllowedError" || errorName === "SecurityError") {
+        setMicNote(
+          "Geen toegang tot je microfoon. Geef toestemming in je browserinstellingen en probeer het opnieuw.",
+        );
+      } else if (errorName === "NotFoundError" || errorName === "DevicesNotFoundError") {
+        setMicNote("Ik kan geen microfoon vinden. Controleer of hij is aangesloten.");
+      } else if (errorName === "NotReadableError") {
+        setMicNote("Je microfoon lijkt al door een andere app te worden gebruikt.");
+      } else {
+        setMicNote(
+          "De microfoon is niet beschikbaar. Controleer je instellingen of typ je bericht.",
+        );
+      }
       restoreLastAssistantMood(messages);
     }
   }
@@ -786,21 +830,6 @@ export function ArjanApp() {
       return;
     }
     if (!startBrowserListen()) await startRecorder();
-  }
-
-  function saveKey() {
-    const next = keyDraft.trim();
-    if (next.length < 20) return;
-    sessionStorage.setItem(GEMINI_KEY, next);
-    setGeminiKey(next);
-    setKeyDraft("");
-    setShowKey(false);
-  }
-
-  function clearKey() {
-    sessionStorage.removeItem(GEMINI_KEY);
-    setGeminiKey("");
-    setShowKey(true);
   }
 
   function resetChat() {
@@ -823,11 +852,11 @@ export function ArjanApp() {
   let pillEmoji = "✨";
   let rawStatusLabel = currentStatusText || "Enthousiast!";
   if (listening) {
-    pillEmoji = "👂";
-    rawStatusLabel = "Luistert mee...";
+    pillEmoji = "🎙️";
+    rawStatusLabel = "Arjan luistert...";
   } else if (hearing) {
-    pillEmoji = "👂";
-    rawStatusLabel = "Schrijft mee...";
+    pillEmoji = "✍️";
+    rawStatusLabel = "Arjan schrijft mee...";
   } else if (pending) {
     pillEmoji = "💭";
     rawStatusLabel = "Even nadenken...";
@@ -843,7 +872,7 @@ export function ArjanApp() {
   const pillAnimKey = `${visualPhase}-${visualMood}-${pillLabel}`;
 
   return (
-    <div className="arjan-app" data-mood={visualMood}>
+    <div className="arjan-app" data-mood={visualMood} data-chat-open={open}>
       <div className="arjan-aura arjan-aura--uplifting" aria-hidden="true" />
       <div className="arjan-aura arjan-aura--rustig" aria-hidden="true" />
       <div className="arjan-aura arjan-aura--grens" aria-hidden="true" />
@@ -854,15 +883,6 @@ export function ArjanApp() {
           <h1 className="truncate text-lg font-extrabold tracking-tight text-ink">Arjan</h1>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowKey((current) => !current)}
-            aria-pressed={showKey || Boolean(geminiKey)}
-            aria-label={geminiKey ? "Gemini-sleutel beheren" : "Gemini-sleutel invullen"}
-            className="grid size-11 place-items-center rounded-full border border-line bg-cream text-ink"
-          >
-            <KeyRound className="size-5" />
-          </button>
           <button
             type="button"
             onClick={toggleVoice}
@@ -883,58 +903,12 @@ export function ArjanApp() {
         </div>
       </header>
 
-      {showKey && (
-        <form
-          className="mx-4 mb-1 flex flex-col gap-2 rounded-2xl border border-line bg-cream px-3 py-3 sm:mx-6 sm:flex-row sm:items-center"
-          onSubmit={(event) => {
-            event.preventDefault();
-            saveKey();
-          }}
-        >
-          <p className="text-sm text-ink sm:max-w-xs">
-            {geminiKey
-              ? "Gemini-sleutel staat in deze tab. Wis hem wanneer je wilt."
-              : "Voor vrije vragen: plak je Gemini-sleutel. Alleen in deze tab, niet in een account."}
-          </p>
-          {geminiKey ? (
-            <button
-              type="button"
-              onClick={clearKey}
-              className="h-11 rounded-full bg-sun px-4 text-sm font-extrabold text-ink"
-            >
-              Sleutel wissen
-            </button>
-          ) : (
-            <>
-              <label className="sr-only" htmlFor="gemini-key">
-                Gemini API-sleutel
-              </label>
-              <input
-                id="gemini-key"
-                value={keyDraft}
-                onChange={(event) => setKeyDraft(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Gemini API-sleutel"
-                className="h-11 min-w-0 flex-1 rounded-2xl border border-line bg-paper px-3 text-base text-ink outline-none"
-              />
-              <button
-                type="submit"
-                className="h-11 rounded-full bg-sun px-4 text-sm font-extrabold text-ink"
-              >
-                Bewaar in deze tab
-              </button>
-            </>
-          )}
-        </form>
-      )}
-
       <main className={open ? "arjan-stage is-open" : "arjan-stage"}>
         <div className="arjan-frame">
           <div className="mood-pill-slot">
             <div
               key={pillAnimKey}
-              className={`mood-pill mood-pill--${visualMood}`}
+              className={`mood-pill mood-pill--${visualMood} ${listening ? "is-listening" : ""}`}
               role="status"
               aria-live="polite"
             >
@@ -1076,12 +1050,18 @@ export function ArjanApp() {
                 {message.role === "assistant" && (
                   <button
                     type="button"
-                    onClick={() => void speakDutch(message.text)}
+                    onClick={() =>
+                      void speakDutch(
+                        message.text,
+                        message.mood ??
+                          moodForPose(message.pose ?? "uitleg", message.boundary).mood,
+                      )
+                    }
                     className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-muted"
-                    aria-label="Bericht voorlezen"
+                    aria-label="Luister opnieuw"
                   >
                     <Volume2 className="size-3.5" />
-                    Voorlezen
+                    Luister opnieuw
                   </button>
                 )}
               </div>
@@ -1104,9 +1084,18 @@ export function ArjanApp() {
             ref={inputRef}
             rows={1}
             value={draft}
-            disabled={pending || hearing}
-            placeholder={listening ? "Ik luister…" : "Typ of spreek je vraag…"}
-            onChange={(event) => setDraft(event.target.value)}
+            disabled={pending}
+            placeholder={
+              listening
+                ? "Arjan luistert…"
+                : hearing
+                  ? "Arjan schrijft mee…"
+                  : "Typ of spreek je vraag…"
+            }
+            onChange={(event) => {
+              draftEditedRef.current = true;
+              setDraft(event.target.value);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
@@ -1117,15 +1106,21 @@ export function ArjanApp() {
           />
           <button
             type="button"
-            onClick={() => void toggleMic()}
+            onClick={() => {
+              if (listening) stopMic(false);
+              else void toggleMic();
+            }}
             disabled={pending || hearing}
             aria-pressed={listening}
-            aria-label={listening ? "Stop met inspreken" : "Inspreken"}
+            aria-label={listening ? "Stop met luisteren" : "Inspreken"}
+            title={listening ? "Stop met luisteren" : "Inspreken"}
             className={`grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-40 ${
-              listening ? "animate-pulse bg-sun text-ink" : "border border-line bg-cream text-ink"
+              listening
+                ? "animate-pulse bg-red-600 text-white"
+                : "border border-line bg-cream text-ink"
             }`}
           >
-            <Mic className="size-5" />
+            {listening ? <Square className="size-4" fill="currentColor" /> : <Mic className="size-5" />}
           </button>
           <button
             type="submit"
