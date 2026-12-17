@@ -83,7 +83,7 @@ export function isPoseId(value: string): value is PoseId {
 
 // Veiligheid, grenzen en oefeningen gaan voor op algemene gesprekssignalen.
 const PAIN =
-  /\b(pijn|zeer doet|doet zeer|blessure|geblesseerd|duizelig|flauwvallen|gewond|ontstoken|zwelling|pijnstiller|medisch|arts|fysio)\b/i;
+  /\b(pijn|kniepijn|zeer doet|doet zeer|blessure|geblesseerd|duizelig|flauwvallen|gewond|ontstoken|zwelling|pijnstiller|medisch|arts|fysio)\b/i;
 const DIET =
   /\b(dieet|diëten|calorie(?:ën|en)?|kcal|afvallen|afslanken|macros|maaltijdplan|hoeveel moet ik eten|koolhydraten|supplement|voedingsschema)\b/i;
 const PRIVACY = /\b(gewicht|gegevens|opslaan|privacy|data|toestemming|leeftijd|lengte)\b/i;

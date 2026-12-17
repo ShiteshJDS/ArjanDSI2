@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { localCoach } from "@/lib/local-coach";
 import { isPoseId, type ArjanMood, type PoseId } from "@/lib/poses";
 
 const SYSTEM_PROMPT = `Je bent Arjan, een warme, geduldige en niet-oordelende AI-personal trainer voor beginners van 18 tot 35 jaar die voor het eerst sporten of thuis willen beginnen. Je bent een Digital Human, geen mens. Je spreekt informeel Nederlands (je/jij).
@@ -32,12 +33,16 @@ export type ArjanReply = {
   boundary: boolean;
   mood?: ArjanMood;
   statusText?: string;
-  source: "grok" | "gemini";
+  source: "gemini" | "local";
 };
 
 export type ArjanError = { ok: false; error: string };
 
-let grokUnavailable = false;
+const SESSION_COOKIE = "arjan_session";
+const RATE_LIMIT = 40;
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const sessionUsage = new Map<string, { count: number; resetAt: number }>();
+let rateLimitChecks = 0;
 
 function isArjanMood(value: unknown): value is ArjanMood {
   return value === "uplifting" || value === "rustig" || value === "grens";
@@ -75,54 +80,56 @@ function parseModelJson(
   }
 }
 
-async function askGrok(messages: Turn[]): Promise<ArjanReply | ArjanError | null> {
-  if (grokUnavailable) return null;
-  const apiKey = process.env.XAI_API_KEY;
-  if (!apiKey) {
-    grokUnavailable = true;
-    return null;
-  }
-  let response: Response;
-  try {
-    response = await fetch("https://api.x.ai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "grok-4.5",
-        temperature: 0.6,
-        max_tokens: 420,
-        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
-      }),
+async function getSessionId(): Promise<string> {
+  const { getCookie, setCookie } = await import("@tanstack/react-start/server");
+  let sessionId = getCookie(SESSION_COOKIE);
+  if (!sessionId || !/^[0-9a-f-]{36}$/i.test(sessionId)) {
+    const { randomUUID } = await import("node:crypto");
+    sessionId = randomUUID();
+    setCookie(SESSION_COOKIE, sessionId, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
     });
-  } catch {
-    return { ok: false, error: "Geen verbinding met de coach. Check je internet en probeer opnieuw." };
   }
-  if (response.status === 401 || response.status === 403 || response.status === 429) {
-    grokUnavailable = true;
-    return null;
-  }
-  if (!response.ok) {
-    return { ok: false, error: "Arjan kon nu geen antwoord maken. Probeer het zo nog een keer." };
-  }
-  const body = (await response.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  const raw = body.choices?.[0]?.message?.content ?? "";
-  const parsed = parseModelJson(raw);
-  if (!parsed) {
-    const fallback = raw.replace(/```[\s\S]*?```/g, "").trim();
-    if (!fallback) return { ok: false, error: "Arjan gaf een leeg antwoord. Stel je vraag nog een keer." };
-    return { ok: true, reply: fallback.slice(0, 900), pose: "uitleg", boundary: false, source: "grok" };
-  }
-  return { ok: true, ...parsed, source: "grok" };
+  return sessionId;
 }
 
-async function askGemini(messages: Turn[]): Promise<ArjanReply | ArjanError> {
+async function allowMessage(): Promise<boolean> {
+  const sessionId = await getSessionId();
+  const now = Date.now();
+  const usage = sessionUsage.get(sessionId);
+  if (!usage || usage.resetAt <= now) {
+    sessionUsage.set(sessionId, { count: 1, resetAt: now + RATE_WINDOW_MS });
+  } else if (usage.count >= RATE_LIMIT) {
+    return false;
+  } else {
+    usage.count += 1;
+  }
+
+  rateLimitChecks += 1;
+  if (rateLimitChecks % 128 === 0) {
+    for (const [id, entry] of sessionUsage) {
+      if (entry.resetAt <= now) sessionUsage.delete(id);
+    }
+  }
+  return true;
+}
+
+function localReply(messages: Turn[]): ArjanReply {
+  const latest = messages[messages.length - 1];
+  const result = localCoach(
+    latest.content,
+    messages.slice(0, -1).map(({ role, content }) => ({ role, content })),
+  );
+  return { ok: true, ...result, source: "local" };
+}
+
+async function askGemini(messages: Turn[]): Promise<ArjanReply | null> {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!geminiKey) return { ok: false, error: "Mijn digitale coach is tijdelijk niet beschikbaar. Probeer het later opnieuw." };
+  if (!geminiKey) return null;
   const contents = messages.map((turn) => ({
     role: turn.role === "assistant" ? "model" : "user",
     parts: [{ text: turn.content }],
@@ -142,28 +149,35 @@ async function askGemini(messages: Turn[]): Promise<ArjanReply | ArjanError> {
           contents,
           generationConfig: { temperature: 0.6, maxOutputTokens: 420 },
         }),
+        signal: AbortSignal.timeout(8_000),
       },
     );
   } catch {
-    return { ok: false, error: "Geen verbinding met Gemini. Probeer het zo opnieuw." };
+    return null;
   }
-  if (response.status === 400 || response.status === 401 || response.status === 403) {
-    return { ok: false, error: "Arjan kan nu geen antwoord maken. Probeer het zo nog een keer." };
+  if (!response.ok) return null;
+
+  try {
+    const body = (await response.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const raw = body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+    const parsed = parseModelJson(raw);
+    if (!parsed) {
+      const fallback = raw.trim();
+      if (!fallback) return null;
+      return {
+        ok: true,
+        reply: fallback.slice(0, 900),
+        pose: "uitleg",
+        boundary: false,
+        source: "gemini",
+      };
+    }
+    return { ok: true, ...parsed, source: "gemini" };
+  } catch {
+    return null;
   }
-  if (!response.ok) {
-    return { ok: false, error: "Gemini gaf nu geen antwoord. Probeer het zo nog een keer." };
-  }
-  const body = (await response.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-  };
-  const raw = body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
-  const parsed = parseModelJson(raw);
-  if (!parsed) {
-    const fallback = raw.trim();
-    if (!fallback) return { ok: false, error: "Leeg antwoord van Gemini. Stel je vraag korter." };
-    return { ok: true, reply: fallback.slice(0, 900), pose: "uitleg", boundary: false, source: "gemini" };
-  }
-  return { ok: true, ...parsed, source: "gemini" };
 }
 
 export const askArjan = createServerFn({ method: "POST" })
@@ -191,7 +205,17 @@ export const askArjan = createServerFn({ method: "POST" })
     return { messages: turns.slice(-10) };
   })
   .handler(async ({ data }): Promise<ArjanReply | ArjanError> => {
-    const grok = await askGrok(data.messages);
-    if (grok) return grok;
-    return askGemini(data.messages);
+    if (!(await allowMessage())) {
+      return {
+        ok: true,
+        reply:
+          "Je hebt dit uur al 40 berichtjes met me gedeeld. Gun me even een rustpauze; daarna klets ik graag weer met je. 💛",
+        pose: "rustig",
+        boundary: false,
+        mood: "rustig",
+        statusText: "Even op adem komen",
+        source: "local",
+      };
+    }
+    return (await askGemini(data.messages)) ?? localReply(data.messages);
   });

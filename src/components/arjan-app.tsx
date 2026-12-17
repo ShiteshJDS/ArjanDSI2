@@ -640,7 +640,11 @@ export function ArjanApp() {
         return;
       }
       await waitMinimumThinking();
-      const nextPose = hint?.pose ?? result.pose;
+      const nextPose = hint?.boundary
+        ? hint.pose
+        : result.source === "local"
+          ? result.pose
+          : (hint?.pose ?? result.pose);
       const boundary = hint?.boundary || result.boundary;
       const fallback = moodForPose(nextPose, boundary);
       const nextMood = boundary ? "grens" : (result.mood ?? fallback.mood);

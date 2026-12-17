@@ -1,5 +1,5 @@
 import type { ArjanMood, PoseId } from "@/lib/poses";
-import { poseFromUserText } from "@/lib/poses";
+import { poseFromUserText } from "./poses.ts";
 
 export type { ArjanMood };
 export type CoachTurn = { role: "user" | "assistant"; content: string };
@@ -16,7 +16,7 @@ const DAY_WORDS: Record<string, number> = {
 
 function daysFrom(text: string): number | null {
   const digit = text.match(/\b([1-6])\b/);
-  if (digit && /dag|keer|x\b|per week|train/.test(text)) return Number(digit[1]);
+  if (digit && /dag|daag|keer|week|split|train/.test(text)) return Number(digit[1]);
   for (const [word, count] of Object.entries(DAY_WORDS)) {
     if (new RegExp(`\\b${word}\\b`).test(text) && /dag|keer|week|train/.test(text)) return count;
   }
@@ -48,6 +48,7 @@ export function localCoach(text: string, history: CoachTurn[]): {
   mood: ArjanMood;
   statusText: string;
 } {
+  const normalizedText = text.toLowerCase();
   const hint = poseFromUserText(text);
   if (hint?.pose === "stop") {
     return {
@@ -80,8 +81,33 @@ export function localCoach(text: string, history: CoachTurn[]): {
     };
   }
 
+  if (
+    /\b(pull[- ]?ups?|optrekken|optrekker)\b/.test(normalizedText) &&
+    /\b(gelukt|gehaald|gedaan|trots|volgehouden)\b/.test(normalizedText)
+  ) {
+    return {
+      pose: "aanmoediging",
+      boundary: false,
+      mood: "uplifting",
+      statusText: "Enthousiast!",
+      reply:
+        "Een pull-up gelukt! Wat een mooie mijlpaal — daar mag je trots op zijn. Neem even de tijd om ervan te genieten; je hoeft vandaag niets meer te bewijzen.",
+    };
+  }
+
   const days = daysFrom(text.toLowerCase());
   if (days) return { ...splitFor(days), boundary: false };
+
+  if (/\bwarm(?:ing)?\s?-?up\b|\bopwarm(?:en|ing)?\b/.test(normalizedText)) {
+    return {
+      pose: "warmingup",
+      boundary: false,
+      mood: "rustig",
+      statusText: "Rustig & Uitleggend",
+      reply:
+        "Zeker, we warmen rustig op: wandel twee minuten op je plek, maak daarna tien rustige armcirkels per kant en doe acht kleine squats zonder gewicht. Alles pijnvrij en op je eigen tempo; warm worden is genoeg.",
+    };
+  }
 
   if (hint?.pose === "squat") {
     return {
