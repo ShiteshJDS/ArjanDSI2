@@ -2,25 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 
 const VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
 
-async function keyFromEnvFile(): Promise<string | undefined> {
-  try {
-    const { readFileSync } = await import("node:fs");
-    const text = readFileSync(".env", "utf8");
-    for (const line of text.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("ELEVENLABS_API_KEY=")) continue;
-      const value = trimmed.slice("ELEVENLABS_API_KEY=".length).trim().replace(/^["']|["']$/g, "");
-      return value || undefined;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-async function elevenKey(): Promise<string | undefined> {
-  const fromEnv = process.env.ELEVENLABS_API_KEY?.trim();
-  return fromEnv || (await keyFromEnvFile());
+function elevenKey(): string | undefined {
+  return process.env.ELEVENLABS_API_KEY?.trim() || undefined;
 }
 
 export type SpeakResult =
@@ -39,7 +22,7 @@ export const speakArjan = createServerFn({ method: "POST" })
     return { text: trimmed };
   })
   .handler(async ({ data }): Promise<SpeakResult> => {
-    const apiKey = await elevenKey();
+    const apiKey = elevenKey();
     if (!apiKey) return { ok: false, error: "Stem is even niet beschikbaar." };
 
     try {
@@ -94,7 +77,7 @@ export const hearArjan = createServerFn({ method: "POST" })
     return { audioBase64, mime: mime.split(";")[0] || "audio/webm" };
   })
   .handler(async ({ data }): Promise<HearResult> => {
-    const apiKey = await elevenKey();
+    const apiKey = elevenKey();
     if (!apiKey) return { ok: false, error: "Inspreken is even niet beschikbaar." };
     try {
       const { ElevenLabsClient } = await import("@elevenlabs/elevenlabs-js");
@@ -115,4 +98,3 @@ export const hearArjan = createServerFn({ method: "POST" })
       return { ok: false, error: "Ik kon je niet verstaan. Typ het anders even." };
     }
   });
-
