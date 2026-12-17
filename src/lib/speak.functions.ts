@@ -42,7 +42,7 @@ export const speakArjan = createServerFn({ method: "POST" })
       const reader = audio.getReader();
       const chunks: Uint8Array[] = [];
       let total = 0;
-      for (;;) {
+      for (; ;) {
         const step = await reader.read();
         if (step.done) break;
         if (step.value?.byteLength) {
@@ -58,7 +58,13 @@ export const speakArjan = createServerFn({ method: "POST" })
         offset += chunk.byteLength;
       }
       return { ok: true, audioBase64: Buffer.from(merged).toString("base64"), mime: "audio/mpeg" };
-    } catch {
+    } catch (error) {
+      const statusCode =
+        error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined;
+      console.error(
+        "[ElevenLabs] Text-to-speech failed:",
+        typeof statusCode === "number" ? `HTTP ${statusCode}` : "unknown error",
+      );
       return { ok: false, error: "De warme stem lukte niet. De browserstem neemt het over." };
     }
   });
